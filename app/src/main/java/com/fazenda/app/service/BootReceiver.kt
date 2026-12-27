@@ -6,6 +6,7 @@ import android.content.Intent
 import com.fazenda.app.FazendaApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class BootReceiver : BroadcastReceiver() {
@@ -20,11 +21,9 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val now = System.currentTimeMillis()
-                val schedules = scheduleRepository.allSchedules
-                schedules.collect { list ->
-                    list.filter { !it.isCompleted && it.startDate > now }.forEach { schedule ->
-                        alarmManager.scheduleAlarm(schedule)
-                    }
+                val list = scheduleRepository.allSchedules.first()
+                list.filter { !it.isCompleted && it.startDate > now }.forEach { schedule ->
+                    alarmManager.scheduleAlarm(schedule)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()

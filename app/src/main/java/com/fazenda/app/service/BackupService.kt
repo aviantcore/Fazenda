@@ -177,6 +177,71 @@ class BackupService(private val context: Context) {
                 }
             } ?: return false
 
+            val stagingDir = File(tempDir, "restore_staging").apply {
+                if (exists()) deleteRecursively()
+                mkdirs()
+            }
+            val stagingPhotosDir = File(stagingDir, "photos").apply { mkdirs() }
+            val stagingDbFile = File(stagingDir, dbName)
+            val stagingWalFile = File(stagingDir, "$dbName-wal")
+            val stagingShmFile = File(stagingDir, "$dbName-shm")
+            val stagingPhotosCanonical = stagingPhotosDir.canonicalPath + File.separator
+
+            var restoredPhotoCount = 0
+            var foundDb = false
+
+            ZipInputStream(FileInputStream(tempZip)).use { zis ->
+                var entry: ZipEntry? = zis.nextEntry
+                while (entry != null) {
+                    val entryName = entry.name
+                    if (!entry.isDirectory) {
+                        when {
+                            entryName == dbName || entryName == "fazenda_app.db" -> {
+                                foundDb = true
+                                FileOutputStream(stagingDbFile).use { output ->
+                                    zis.copyTo(output)
+                                }
+                            }
+                            entryName == "$dbName-wal" || entryName == "fazenda_app.db-wal" -> {
+                                FileOutputStream(stagingWalFile).use { output ->
+                                    zis.copyTo(output)
+                                }
+                            }
+                            entryName == "$dbName-shm" || entryName == "fazenda_app.db-shm" -> {
+                                FileOutputStream(stagingShmFile).use { output ->
+                                    zis.copyTo(output)
+                                }
+                            }
+                            entryName.startsWith("photos/") -> {
+                                val fileName = entryName.removePrefix("photos/")
+                                if (fileName.isNotBlank()) {
+                                    val targetFile = File(stagingPhotosDir, fileName)
+                                    // Захист від Zip Slip
+                                    if (!targetFile.canonicalPath.startsWith(stagingPhotosCanonical)) {
+                                        android.util.Log.w("BackupService", "Пропущено небезпечний шлях у ZIP: $entryName")
+                                    } else {
+                                        targetFile.parentFile?.mkdirs()
+                                        FileOutputStream(targetFile).use { output ->
+                                            zis.copyTo(output)
+                                        }
+                                        restoredPhotoCount++
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+
+            if (!foundDb || !stagingDbFile.exists()) {
+                android.util.Log.e("BackupService", "В бекапі не знайдено файлу бази даних")
+                stagingDir.deleteRecursively()
+                tempZip.delete()
+                return false
+            }
+
             AppDatabase.closeDatabase()
 
             val dbPath = context.getDatabasePath(dbName)
@@ -188,57 +253,19 @@ class BackupService(private val context: Context) {
             walFile.delete()
             shmFile.delete()
 
+            stagingDbFile.copyTo(dbPath, overwrite = true)
+            if (stagingWalFile.exists()) stagingWalFile.copyTo(walFile, overwrite = true)
+            if (stagingShmFile.exists()) stagingShmFile.copyTo(shmFile, overwrite = true)
+
             val photosDir = fileService.getPhotosDirectory()
-            val existingPhotos = photosDir.listFiles()?.toSet() ?: emptySet()
-            existingPhotos.forEach { it.delete() }
-
-            var restoredPhotoCount = 0
-
-            var foundDb = false
-
-            ZipInputStream(FileInputStream(tempZip)).use { zis ->
-                var entry: ZipEntry? = zis.nextEntry
-                while (entry != null) {
-                    val entryName = entry.name
-                    when {
-                        entryName == dbName || entryName == "fazenda_app.db" -> {
-                            foundDb = true
-                            FileOutputStream(dbPath).use { output ->
-                                zis.copyTo(output)
-                            }
-                        }
-                        entryName == "$dbName-wal" || entryName == "fazenda_app.db-wal" -> {
-                            FileOutputStream(walFile).use { output ->
-                                zis.copyTo(output)
-                            }
-                        }
-                        entryName == "$dbName-shm" || entryName == "fazenda_app.db-shm" -> {
-                            FileOutputStream(shmFile).use { output ->
-                                zis.copyTo(output)
-                            }
-                        }
-                        entryName.startsWith("photos/") -> {
-                            val fileName = entryName.removePrefix("photos/")
-                            if (fileName.isNotBlank()) {
-                                val photoFile = File(photosDir, fileName)
-                                photoFile.parentFile?.mkdirs()
-                                FileOutputStream(photoFile).use { output ->
-                                    zis.copyTo(output)
-                                }
-                                restoredPhotoCount++
-                            }
-                        }
-                    }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
+            photosDir.listFiles()?.forEach { it.delete() }
+            stagingPhotosDir.listFiles()?.forEach { stagedPhoto ->
+                if (stagedPhoto.isFile) {
+                    stagedPhoto.copyTo(File(photosDir, stagedPhoto.name), overwrite = true)
                 }
             }
 
-            if (!foundDb && !dbPath.exists()) {
-                android.util.Log.e("BackupService", "В бекапі не знайдено файлу бази даних")
-                tempZip.delete()
-                return false
-            }
+            stagingDir.deleteRecursively()
 
             migrateAssetPathsToPhotos(dbPath)
 
@@ -309,16 +336,20 @@ class BackupService(private val context: Context) {
             }
 
             val backupFile = createBackup()
-            var file = dir.findFile("fazenda_backup.zip")
-            if (file == null) {
-                file = dir.createFile("application/zip", "fazenda_backup.zip")
-            }
+            try {
+                var file = dir.findFile("fazenda_backup.zip")
+                if (file == null) {
+                    file = dir.createFile("application/zip", "fazenda_backup.zip")
+                }
 
-            if (file != null) {
-                saveBackupToUri(backupFile, file.uri)
-                android.util.Log.i("BackupService", "AutoBackup completed successfully.")
-            } else {
-                android.util.Log.e("BackupService", "AutoBackup: Failed to create file in directory.")
+                if (file != null) {
+                    saveBackupToUri(backupFile, file.uri)
+                    android.util.Log.i("BackupService", "AutoBackup completed successfully.")
+                } else {
+                    android.util.Log.e("BackupService", "AutoBackup: Failed to create file in directory.")
+                }
+            } finally {
+                backupFile.delete()
             }
         } catch (e: Exception) {
             android.util.Log.e("BackupService", "AutoBackup failed", e)

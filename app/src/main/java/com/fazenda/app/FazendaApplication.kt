@@ -3,11 +3,15 @@ package com.fazenda.app
 import android.app.Application
 import com.fazenda.app.data.database.AppDatabase
 import com.fazenda.app.data.repository.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 
 class FazendaApplication : Application() {
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var startedActivities = 0
     private var isChangingConfiguration = false
 
@@ -37,12 +41,11 @@ class FazendaApplication : Application() {
         })
     }
 
-    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
     private fun performAutoBackup() {
         val sharedPrefs = getSharedPreferences("fazenda_prefs", android.content.Context.MODE_PRIVATE)
         val backupUri = sharedPrefs.getString("backup_uri", null)
         if (backupUri != null) {
-            kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            appScope.launch {
                 try {
                     val backupService = com.fazenda.app.service.BackupService(this@FazendaApplication)
                     backupService.autoBackup(backupUri)

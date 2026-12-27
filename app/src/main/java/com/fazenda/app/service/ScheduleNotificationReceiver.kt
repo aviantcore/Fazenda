@@ -24,7 +24,8 @@ class ScheduleNotificationReceiver : BroadcastReceiver() {
         // Handle notification actions
         when (intent.action) {
             "com.fazenda.app.ACTION_COMPLETE" -> {
-                handleNotificationAction(context, scheduleId)
+                val pendingResult = goAsync()
+                handleNotificationAction(context, scheduleId, pendingResult)
                 return
             }
             "com.fazenda.app.ACTION_SNOOZE" -> {
@@ -139,7 +140,11 @@ class ScheduleNotificationReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        fun handleNotificationAction(context: Context, scheduleId: Long) {
+        fun handleNotificationAction(
+            context: Context,
+            scheduleId: Long,
+            pendingResult: PendingResult? = null
+        ) {
             val application = context.applicationContext as FazendaApplication
             CoroutineScope(Dispatchers.IO).launch {
                 try {
@@ -160,6 +165,8 @@ class ScheduleNotificationReceiver : BroadcastReceiver() {
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
+                } finally {
+                    pendingResult?.finish()
                 }
             }
         }

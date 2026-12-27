@@ -23,7 +23,7 @@
 
 **Репозиторій**: `https://github.com/aviantcorellc-lang/Fazenda`
 **Гілка**: `main`
-**Версія**: `1.0.36` (VERSION_CODE = 46)
+**Версія**: див. `app/version.properties` (поточна в репозиторії: `1.0.32`, `VERSION_CODE = 45`)
 
 ---
 
@@ -75,11 +75,12 @@ com.fazenda.app/
 │   ├── FileService.kt           ← Операції з файлами фото
 │   ├── NetworkConnectivityObserver.kt ← Реактивний стан мережі (Flow)
 │   ├── ScheduleAlarmManager.kt  ← AlarmManager для планових нотифікацій
-│   └── ScheduleNotificationReceiver.kt ← BroadcastReceiver
+│   ├── ScheduleNotificationReceiver.kt ← BroadcastReceiver (ACTION_COMPLETE / ACTION_SNOOZE)
+│   └── BootReceiver.kt          ← Відновлення будильників після BOOT_COMPLETED
 └── ui/
     ├── navigation/AppNavigation.kt  ← NavHost + 3 bottom tabs + 13 detail screens
     ├── theme/Theme.kt               ← Material 3 (Light/Dark)
-    ├── component/                   ← ImageViewerDialog, MultiFloatingActionButton, SearchableDropdown
+    ├── component/                   ← ActivityChart, ChemicalUsageChart, ImageViewerDialog, MultiFloatingActionButton, ScheduleStatusBadge, SearchableDropdown, ShimmerEffect
     ├── util/PhotoPathResolver.kt    ← Резолвінг шляхів фото
     ├── viewmodel/                   ← 12 ViewModel файлів
     └── screen/
@@ -243,7 +244,7 @@ git add .; git commit -m "Опис змін українською"; git push or
 | ViewModel | Screen | Відповідальність |
 |-----------|--------|------------------|
 | `CatalogViewModel` | CatalogScreen, MapScreen | Список рослин, фільтр, allPlantsWithPhotos |
-| `PlantDetailsViewModel` | PlantDetailsScreen | Галерея, головне фото, LogEntity history |
+| `PlantDetailsViewModel` | PlantDetailsScreen | Галерея, головне фото, LogEntity history (+ `PlantDetailsViewModelFactory`) |
 | `AddPlantViewModel` | AddPlantScreen | Збереження нової рослини |
 | `CreateLogViewModel` | CreateLogScreen | CameraX, хімікати M:M, AI deep-link |
 | `JournalViewModel` | JournalScreen | Список логів з фільтром |
@@ -268,10 +269,21 @@ git add .; git commit -m "Опис змін українською"; git push or
 
 ---
 
+## Перевірки перед релізом
+
+- `BroadcastReceiver`: не використовувати нескінченний `Flow.collect` (лише `.first()`), завжди викликати `goAsync()` + `pendingResult.finish()` у `finally` для асинхронної роботи.
+- `AndroidManifest.xml`: тримати дозволи `RECEIVE_BOOT_COMPLETED`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM` актуальними.
+- `BackupService`: будь-яке розпакування ZIP — лише через staging-директорію з перевіркою `canonicalPath` (захист від Zip Slip); тимчасові ZIP/APK видаляти після використання.
+- Gradle/AGP: не оновлювати Gradle wrapper на мажорну версію окремо від AGP.
+
+---
+
 ## Відомий технічний борг
 
-- `GlobalScope` в auto-backup → замінити на `ProcessLifecycleOwner.lifecycleScope`
+- `GlobalScope` в auto-backup (`FazendaApplication.kt`) → замінити на `ProcessLifecycleOwner.lifecycleScope` + автобекап лише за наявності змін
 - `fallbackToDestructiveMigration(true)` → прибрати для production
-- `exportSchema = false` → увімкнути для валідації міграцій
+- `exportSchema = false` → увімкнути для валідації міграцій (`app/schemas/`)
+- `WeatherService`: замінити Regex-парсинг JSON на `org.json.JSONObject`, виправити емодзі та `connection.disconnect()`
+- `release.yml`: додати кешування Gradle, комітити інкремент `version.properties`, увімкнути R8 (`isMinifyEnabled = true`, `isShrinkResources = true`)
 - Великі Screen-файли (28-30KB) → декомпозиція на менші Composable
-- `ImageViewerDialog` → потребує pinch-to-zoom, swipe gestures
+- Unit-тести (`app/src/test`) ще відсутні → покрити `BackupService`, `WeatherService`, `CsvParser`, `SearchViewModel`
