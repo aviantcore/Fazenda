@@ -21,7 +21,7 @@ android {
         targetSdk = 35
         versionCode = versionProps.getProperty("VERSION_CODE").toInt()
         versionName = versionProps.getProperty("VERSION_NAME")
-        buildConfigField("String", "GITHUB_REPO", "\"aviantcorellc-lang/Fazenda\"")
+        buildConfigField("String", "GITHUB_REPO", "\"aviantcore/Fazenda\"")
     }
 
     signingConfigs {

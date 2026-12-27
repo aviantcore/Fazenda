@@ -21,7 +21,7 @@
 7. **Бази знань** — статті/поради по догляду
 8. **Розкладу обробок** — CRUD з нотифікаціями (AlarmManager)
 
-**Репозиторій**: `https://github.com/aviantcorellc-lang/Fazenda`
+**Репозиторій**: `https://github.com/aviantcore/Fazenda`
 **Гілка**: `main`
 **Версія**: див. `app/version.properties` (поточна в репозиторії: `1.0.32`, `VERSION_CODE = 45`)
 
