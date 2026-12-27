@@ -77,6 +77,11 @@ class UpdateService(private val context: Context) {
             conn.readTimeout = 30000
             conn.connect()
 
+            // Видаляємо старі APK перед завантаженням нового
+            context.cacheDir.listFiles { f ->
+                f.isFile && f.name.startsWith("update-") && f.name.endsWith(".apk")
+            }?.forEach { it.delete() }
+
             val apkFile = File(context.cacheDir, "update-${update.latestVersion}.apk")
             conn.inputStream.use { input ->
                 FileOutputStream(apkFile).use { output ->

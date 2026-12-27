@@ -14,6 +14,8 @@ class FazendaApplication : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var startedActivities = 0
     private var isChangingConfiguration = false
+    @Volatile
+    private var lastAutoBackupTime = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -42,9 +44,12 @@ class FazendaApplication : Application() {
     }
 
     private fun performAutoBackup() {
+        val now = System.currentTimeMillis()
+        if (now - lastAutoBackupTime < 60_000L) return
         val sharedPrefs = getSharedPreferences("fazenda_prefs", android.content.Context.MODE_PRIVATE)
         val backupUri = sharedPrefs.getString("backup_uri", null)
         if (backupUri != null) {
+            lastAutoBackupTime = now
             appScope.launch {
                 try {
                     val backupService = com.fazenda.app.service.BackupService(this@FazendaApplication)
